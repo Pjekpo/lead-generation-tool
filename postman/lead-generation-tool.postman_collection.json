@@ -1,0 +1,1290 @@
+{
+  "info": {
+    "_postman_id": "0877d835-3d64-52c2-bd1c-28869d517a47",
+    "name": "Lead Generation Tool API",
+    "description": "Regression tests for the Lead Generation Tool REST API (Node.js, Express, Apify). Run with `npm run test:api`, which starts throwaway servers with no Apify token so no paid scrape can run. See postman/README.md.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Health and config",
+      "description": "Smoke checks that run first. If these fail, nothing else is worth reading.",
+      "item": [
+        {
+          "name": "Health check",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Reports ok\", () => pm.expect(pm.response.json().ok).to.equal(true));",
+                  "pm.test(\"Timestamp is a current ISO date\", () => {",
+                  "    const ts = pm.response.json().timestamp;",
+                  "    pm.expect(ts).to.match(/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$/);",
+                  "    pm.expect(Math.abs(Date.now() - Date.parse(ts))).to.be.below(60000);",
+                  "});",
+                  "pm.test(\"Responds in under 500 ms\", () => pm.expect(pm.response.responseTime).to.be.below(500));",
+                  "pm.test(\"Does not advertise Express\", () => pm.response.to.not.have.header(\"X-Powered-By\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "health"
+              ]
+            }
+          }
+        },
+        {
+          "name": "List data sources",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Lists Google Maps with the expected shape\", () => {",
+                  "    const sources = pm.response.json().sources;",
+                  "    pm.expect(sources).to.be.an(\"array\").with.lengthOf.at.least(1);",
+                  "    const maps = sources.find((s) => s.key === \"google_maps\");",
+                  "    pm.expect(maps, \"google_maps source\").to.be.an(\"object\");",
+                  "    pm.expect(maps.label).to.equal(\"Google Maps\");",
+                  "    pm.expect(maps.configured).to.be.a(\"boolean\");",
+                  "    pm.expect(maps.actorId === null || typeof maps.actorId === \"string\").to.be.true;",
+                  "    pm.expect(maps.configured).to.equal(maps.actorId !== null);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/sources",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "sources"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Web app loads",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Serves the HTML app\", () => {",
+                  "    pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"text/html\");",
+                  "    pm.expect(pm.response.text()).to.include(\"<title>Lead Generation Tool</title>\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": []
+            }
+          }
+        },
+        {
+          "name": "Unknown API route returns 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/does-not-exist",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "does-not-exist"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Lead search validation",
+      "description": "POST /api/leads must reject bad input with a clear JSON error before any paid Apify run starts.",
+      "item": [
+        {
+          "name": "Missing leadCount",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Error comes back as JSON\", () => {",
+                  "    pm.response.to.have.header(\"Content-Type\");",
+                  "    pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/json\");",
+                  "    pm.expect(pm.response.json().error).to.be.a(\"string\").and.not.be.empty;",
+                  "});",
+                  "",
+                  "pm.test(\"Explains the problem\", () => {",
+                  "    pm.expect(pm.response.json().error).to.include(\"leadCount must be an integer between 1 and 500\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/leads",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leads"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"serviceNeed\": \"care homes\",\n  \"location\": \"Preston\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "leadCount of 0 (below minimum)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Error comes back as JSON\", () => {",
+                  "    pm.response.to.have.header(\"Content-Type\");",
+                  "    pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/json\");",
+                  "    pm.expect(pm.response.json().error).to.be.a(\"string\").and.not.be.empty;",
+                  "});",
+                  "",
+                  "pm.test(\"Explains the problem\", () => {",
+                  "    pm.expect(pm.response.json().error).to.include(\"between 1 and 500\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/leads",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leads"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"leadCount\": 0,\n  \"serviceNeed\": \"care homes\",\n  \"location\": \"Preston\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "leadCount of 501 (above maximum)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Error comes back as JSON\", () => {",
+                  "    pm.response.to.have.header(\"Content-Type\");",
+                  "    pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/json\");",
+                  "    pm.expect(pm.response.json().error).to.be.a(\"string\").and.not.be.empty;",
+                  "});",
+                  "",
+                  "pm.test(\"Explains the problem\", () => {",
+                  "    pm.expect(pm.response.json().error).to.include(\"between 1 and 500\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/leads",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leads"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"leadCount\": 501,\n  \"serviceNeed\": \"care homes\",\n  \"location\": \"Preston\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "leadCount with decimals",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Error comes back as JSON\", () => {",
+                  "    pm.response.to.have.header(\"Content-Type\");",
+                  "    pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/json\");",
+                  "    pm.expect(pm.response.json().error).to.be.a(\"string\").and.not.be.empty;",
+                  "});",
+                  "",
+                  "pm.test(\"Explains the problem\", () => {",
+                  "    pm.expect(pm.response.json().error).to.include(\"between 1 and 500\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/leads",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leads"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"leadCount\": 5.5,\n  \"serviceNeed\": \"care homes\",\n  \"location\": \"Preston\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "leadCount that is not a number",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Error comes back as JSON\", () => {",
+                  "    pm.response.to.have.header(\"Content-Type\");",
+                  "    pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/json\");",
+                  "    pm.expect(pm.response.json().error).to.be.a(\"string\").and.not.be.empty;",
+                  "});",
+                  "",
+                  "pm.test(\"Explains the problem\", () => {",
+                  "    pm.expect(pm.response.json().error).to.include(\"between 1 and 500\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/leads",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leads"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"leadCount\": \"ten\",\n  \"serviceNeed\": \"care homes\",\n  \"location\": \"Preston\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "leadCount of 500 is accepted (boundary)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Error comes back as JSON\", () => {",
+                  "    pm.response.to.have.header(\"Content-Type\");",
+                  "    pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/json\");",
+                  "    pm.expect(pm.response.json().error).to.be.a(\"string\").and.not.be.empty;",
+                  "});",
+                  "",
+                  "pm.test(\"Explains the problem\", () => {",
+                  "    pm.expect(pm.response.json().error).to.include(\"needs a location\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/leads",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leads"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"leadCount\": 500,\n  \"serviceNeed\": \"care homes\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Missing location",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Error comes back as JSON\", () => {",
+                  "    pm.response.to.have.header(\"Content-Type\");",
+                  "    pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/json\");",
+                  "    pm.expect(pm.response.json().error).to.be.a(\"string\").and.not.be.empty;",
+                  "});",
+                  "",
+                  "pm.test(\"Explains the problem\", () => {",
+                  "    pm.expect(pm.response.json().error).to.include(\"needs a location\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/leads",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leads"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"leadCount\": 5,\n  \"serviceNeed\": \"care homes\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Location made only of spaces",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Error comes back as JSON\", () => {",
+                  "    pm.response.to.have.header(\"Content-Type\");",
+                  "    pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/json\");",
+                  "    pm.expect(pm.response.json().error).to.be.a(\"string\").and.not.be.empty;",
+                  "});",
+                  "",
+                  "pm.test(\"Explains the problem\", () => {",
+                  "    pm.expect(pm.response.json().error).to.include(\"needs a location\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/leads",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leads"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"leadCount\": 5,\n  \"serviceNeed\": \"care homes\",\n  \"location\": \"   \"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "No search topic at all",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Error comes back as JSON\", () => {",
+                  "    pm.response.to.have.header(\"Content-Type\");",
+                  "    pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/json\");",
+                  "    pm.expect(pm.response.json().error).to.be.a(\"string\").and.not.be.empty;",
+                  "});",
+                  "",
+                  "pm.test(\"Explains the problem\", () => {",
+                  "    pm.expect(pm.response.json().error).to.include(\"at least one search term\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/leads",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leads"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"leadCount\": 5,\n  \"location\": \"Preston\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Form-encoded body instead of JSON",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Error comes back as JSON\", () => {",
+                  "    pm.response.to.have.header(\"Content-Type\");",
+                  "    pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/json\");",
+                  "    pm.expect(pm.response.json().error).to.be.a(\"string\").and.not.be.empty;",
+                  "});",
+                  "",
+                  "pm.test(\"Explains the problem\", () => {",
+                  "    pm.expect(pm.response.json().error).to.include(\"leadCount must be an integer\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/leads",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leads"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "leadCount=5&serviceNeed=care+homes&location=Preston",
+              "options": {
+                "raw": {
+                  "language": "text"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Valid search with service need",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Passes input validation (not a 400)\", () => pm.expect(pm.response.code).to.not.equal(400));",
+                  "pm.test(\"Stops at the missing Apify token instead of calling Apify\", () => {",
+                  "    // The test servers run with APIFY_TOKEN blank so no paid scrape can start.",
+                  "    pm.response.to.have.status(500);",
+                  "    pm.expect(pm.response.json().error).to.include(\"APIFY_TOKEN is missing\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/leads",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leads"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"leadCount\": 10,\n  \"serviceNeed\": \"care homes\",\n  \"location\": \"Preston\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Valid search using Google Maps options only",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Passes input validation (not a 400)\", () => pm.expect(pm.response.code).to.not.equal(400));",
+                  "pm.test(\"Stops at the missing Apify token instead of calling Apify\", () => {",
+                  "    // The test servers run with APIFY_TOKEN blank so no paid scrape can start.",
+                  "    pm.response.to.have.status(500);",
+                  "    pm.expect(pm.response.json().error).to.include(\"APIFY_TOKEN is missing\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/leads",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leads"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"leadCount\": 10,\n  \"sourceOptions\": {\n    \"googleMapsSearchTerms\": \"care homes\\nnursing homes\",\n    \"googleMapsLocationQuery\": \"Preston, Lancashire\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Never leaks a stack trace\", () => pm.expect(pm.response.text()).to.not.include(\"    at \"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Saved results: none yet",
+      "description": "Run against a server with no saved run on disk.",
+      "item": [
+        {
+          "name": "Last results when nothing has run",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"Says nothing is saved\", () => pm.expect(pm.response.json().error).to.equal(\"No saved run results found yet.\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/leads/last",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leads",
+                "last"
+              ]
+            }
+          }
+        },
+        {
+          "name": "CSV export when nothing has run",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"Returns a JSON error, not an empty CSV\", () => pm.expect(pm.response.json().error).to.be.a(\"string\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/leads/last.csv",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leads",
+                "last.csv"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Saved results: seeded",
+      "description": "Run after postman/fixtures/last-run-results.json is copied to .last-run-results.json. The fixture has 4 leads: one with no website, one with only a Facebook page, one with a real website and one with no phone. Only the first two are real prospects.",
+      "item": [
+        {
+          "name": "Last results only keep qualified leads",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Keeps the 2 leads that need a website and have a phone\", () => {",
+                  "    pm.expect(body.leads.map((l) => l.companyName)).to.eql(['Ribble \"Valley\" Care, Ltd', \"Preston Plumbing\"]);",
+                  "    pm.expect(body.meta.returnedLeads).to.equal(2);",
+                  "});",
+                  "pm.test(\"Drops the business with a real website\", () => {",
+                  "    pm.expect(body.leads.map((l) => l.companyName)).to.not.include(\"Fulwood Dental\");",
+                  "});",
+                  "pm.test(\"Drops the business with no phone number\", () => {",
+                  "    pm.expect(body.leads.map((l) => l.companyName)).to.not.include(\"No Phone Bakery\");",
+                  "});",
+                  "pm.test(\"Explains why each lead needs a website\", () => {",
+                  "    const [noSite, facebook] = body.leads;",
+                  "    pm.expect(noSite.needsWebsite).to.equal(true);",
+                  "    pm.expect(noSite.websiteStatus).to.equal(\"No website found\");",
+                  "    pm.expect(facebook.needsWebsite).to.equal(true);",
+                  "    pm.expect(facebook.websiteStatus).to.equal(\"Not a real website\");",
+                  "    pm.expect(facebook.websiteReason).to.include(\"Facebook\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/leads/last",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leads",
+                "last"
+              ]
+            }
+          }
+        },
+        {
+          "name": "CSV export",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const lines = pm.response.text().split(\"\\r\\n\");",
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Is served as a CSV download named after the run date\", () => {",
+                  "    pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"text/csv\");",
+                  "    pm.expect(pm.response.headers.get(\"Content-Disposition\")).to.equal('attachment; filename=\"lead-results-2026-12-01.csv\"');",
+                  "});",
+                  "pm.test(\"Has the expected header row\", () => {",
+                  "    pm.expect(lines[0]).to.equal('\"#\",\"Company Name\",\"Phone Number\",\"Type\",\"Address\",\"Needs Website\",\"Website\",\"Website Status\",\"Checked Website URL\",\"Website Reason\",\"Website Note\",\"Google Maps URL\"');",
+                  "});",
+                  "pm.test(\"Has one row per qualified lead\", () => pm.expect(lines).to.have.lengthOf(3));",
+                  "pm.test(\"Escapes quotes and commas so Excel reads the name as one cell\", () => {",
+                  "    pm.expect(lines[1]).to.include('\"Ribble \"\"Valley\"\" Care, Ltd\"');",
+                  "});",
+                  "pm.test(\"Leaves the website cell blank instead of writing N/A\", () => {",
+                  "    pm.expect(lines[1]).to.include('\"Yes\",\"\",\"No website found\"');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/leads/last.csv",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leads",
+                "last.csv"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Rate limiting",
+      "description": "Run against a server started with APP_API_MAX_REQUESTS=3. The first 3 lead requests are let through, the 4th is refused.",
+      "item": [
+        {
+          "name": "Request 1 of 3 is let through",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Not rate limited yet\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{rateLimitedUrl}}/api/leads",
+              "host": [
+                "{{rateLimitedUrl}}"
+              ],
+              "path": [
+                "api",
+                "leads"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Request 2 of 3 is let through",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Not rate limited yet\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{rateLimitedUrl}}/api/leads",
+              "host": [
+                "{{rateLimitedUrl}}"
+              ],
+              "path": [
+                "api",
+                "leads"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Request 3 of 3 is let through",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Not rate limited yet\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{rateLimitedUrl}}/api/leads",
+              "host": [
+                "{{rateLimitedUrl}}"
+              ],
+              "path": [
+                "api",
+                "leads"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Request 4 is refused",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 429\", () => pm.response.to.have.status(429));",
+                  "pm.test(\"Tells the client when to retry\", () => {",
+                  "    const retry = Number(pm.response.headers.get(\"Retry-After\"));",
+                  "    pm.expect(retry).to.be.at.least(1);",
+                  "});",
+                  "pm.test(\"Explains the refusal\", () => pm.expect(pm.response.json().error).to.equal(\"Too many requests. Try again shortly.\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{rateLimitedUrl}}/api/leads",
+              "host": [
+                "{{rateLimitedUrl}}"
+              ],
+              "path": [
+                "api",
+                "leads"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Known defects",
+      "description": "Each request asserts the CORRECT behaviour, so it fails until the defect is fixed. Not part of the CI run; use `npm run test:api:defects` to check progress.",
+      "item": [
+        {
+          "name": "DEF-13: malformed JSON gets a JSON 400 without a stack trace",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Error comes back as JSON\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/json\"));",
+                  "pm.test(\"Does not reveal a stack trace or server file paths\", () => {",
+                  "    pm.expect(pm.response.text()).to.not.include(\"at JSON.parse\");",
+                  "    pm.expect(pm.response.text()).to.not.include(\"node_modules\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{defectsUrl}}/api/leads",
+              "host": [
+                "{{defectsUrl}}"
+              ],
+              "path": [
+                "api",
+                "leads"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"leadCount\": 5, \"location\": ",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "DEF-15: leadCount must be a number, not true",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Error comes back as JSON\", () => {",
+                  "    pm.response.to.have.header(\"Content-Type\");",
+                  "    pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/json\");",
+                  "    pm.expect(pm.response.json().error).to.be.a(\"string\").and.not.be.empty;",
+                  "});",
+                  "",
+                  "pm.test(\"Rejects a boolean leadCount\", () => pm.expect(pm.response.json().error).to.include(\"leadCount\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{defectsUrl}}/api/leads",
+              "host": [
+                "{{defectsUrl}}"
+              ],
+              "path": [
+                "api",
+                "leads"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"leadCount\": true,\n  \"serviceNeed\": \"care homes\",\n  \"location\": \"Preston\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "DEF-14: changing X-Forwarded-For does not reset the rate limit",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Use up this client's allowance first, claiming to be 203.0.113.10.",
+                  "const max = Number(pm.environment.get(\"rateLimitMax\"));",
+                  "const send = (left) => {",
+                  "    if (left === 0) return;",
+                  "    pm.sendRequest({",
+                  "        url: pm.environment.get(\"defectsUrl\") + \"/api/leads\",",
+                  "        method: \"POST\",",
+                  "        header: { \"Content-Type\": \"application/json\", \"X-Forwarded-For\": \"203.0.113.10\" },",
+                  "        body: { mode: \"raw\", raw: \"{}\" },",
+                  "    }, () => send(left - 1));",
+                  "};",
+                  "send(max + 1);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Still rate limited after spoofing a new client IP\", () => pm.response.to.have.status(429));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Forwarded-For",
+                "value": "198.51.100.77"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{defectsUrl}}/api/leads",
+              "host": [
+                "{{defectsUrl}}"
+              ],
+              "path": [
+                "api",
+                "leads"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "pm.test(\"Responds within 2 seconds\", () => pm.expect(pm.response.responseTime).to.be.below(2000));"
+        ]
+      }
+    }
+  ]
+}
