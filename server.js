@@ -16,8 +16,11 @@ const API_RATE_LIMIT_MAX = toPositiveInt(process.env.APP_API_MAX_REQUESTS) || 30
 const API_RATE_LIMIT_WINDOW_MS =
   (toPositiveInt(process.env.APP_API_WINDOW_MINUTES) || 15) * 60 * 1000;
 const rateLimitStore = new Map();
-const LAST_RUN_SNAPSHOT_PATH = path.join(__dirname, ".last-run-results.json");
-const LAST_RUN_EXPORT_PATH = path.join(__dirname, "last-run-results.csv");
+// DATA_DIR lets Docker keep the last run on a volume; defaults to the app folder.
+const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : __dirname;
+fs.mkdirSync(DATA_DIR, { recursive: true });
+const LAST_RUN_SNAPSHOT_PATH = path.join(DATA_DIR, ".last-run-results.json");
+const LAST_RUN_EXPORT_PATH = path.join(DATA_DIR, "last-run-results.csv");
 const WEBSITE_REDIRECT_CHECK_ENABLED = parseBoolean(process.env.WEBSITE_REDIRECT_CHECK_ENABLED, true);
 const WEBSITE_REDIRECT_CHECK_TIMEOUT_MS =
   toPositiveInt(process.env.WEBSITE_REDIRECT_CHECK_TIMEOUT_MS) || 4000;
