@@ -167,3 +167,7 @@ In addition to Apify, you can combine:
 - Bright Data datasets/APIs
 - SerpApi Google Maps extraction
 - Clay + enrichment APIs
+
+## API tests
+
+Postman collection and Newman runner in [`postman/`](postman/README.md), run by GitHub Actions on every push and pull request.

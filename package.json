@@ -5,7 +5,9 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "dev": "node server.js"
+    "dev": "node server.js",
+    "test:api": "node postman/run-api-tests.js",
+    "test:api:defects": "node postman/run-api-tests.js --defects"
   },
   "keywords": [
     "lead-generation",
@@ -16,8 +18,11 @@
   "author": "",
   "license": "MIT",
   "dependencies": {
+    "apify-client": "^2.12.1",
     "dotenv": "^16.4.5",
-    "express": "^4.21.2",
-    "apify-client": "^2.12.1"
+    "express": "^4.21.2"
+  },
+  "devDependencies": {
+    "newman": "^6.2.3"
   }
 }
