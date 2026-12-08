@@ -1,0 +1,49 @@
+{
+  "savedAt": "2026-12-01T09:30:00.000Z",
+  "meta": {
+    "serviceNeed": "care homes",
+    "searchTopic": "care homes",
+    "location": "Preston",
+    "requestedLeads": 4,
+    "selectedSource": "google_maps"
+  },
+  "sourceResults": [],
+  "leads": [
+    {
+      "companyName": "Ribble \"Valley\" Care, Ltd",
+      "phoneNumber": "01772 000001",
+      "type": "Care home",
+      "address": "1 Test Street, Preston PR1 1AA",
+      "source": "google_maps",
+      "website": "N/A",
+      "sourceUrl": "https://maps.google.com/?cid=1"
+    },
+    {
+      "companyName": "Preston Plumbing",
+      "phoneNumber": "01772 000002",
+      "type": "Plumber",
+      "address": "2 Test Street, Preston PR1 1AB",
+      "source": "google_maps",
+      "website": "https://www.facebook.com/prestonplumbingtest",
+      "sourceUrl": "https://maps.google.com/?cid=2"
+    },
+    {
+      "companyName": "Fulwood Dental",
+      "phoneNumber": "01772 000003",
+      "type": "Dentist",
+      "address": "3 Test Street, Preston PR2 1AC",
+      "source": "google_maps",
+      "website": "https://fulwooddental-test.co.uk",
+      "sourceUrl": "https://maps.google.com/?cid=3"
+    },
+    {
+      "companyName": "No Phone Bakery",
+      "phoneNumber": "",
+      "type": "Bakery",
+      "address": "4 Test Street, Preston PR1 1AD",
+      "source": "google_maps",
+      "website": "N/A",
+      "sourceUrl": "https://maps.google.com/?cid=4"
+    }
+  ]
+}
