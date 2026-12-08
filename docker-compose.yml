@@ -1,0 +1,23 @@
+# Run the lead generation tool in Docker:
+#   cp .env.example .env   (then add your Apify token and actor)
+#   docker compose up --build -d
+#   open http://localhost:3000
+services:
+  app:
+    build: .
+    image: lead-generation-tool:local
+    init: true # forwards Ctrl+C / docker stop to Node so it shuts down cleanly
+    ports:
+      - "127.0.0.1:3000:3000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PORT: 3000
+      DATA_DIR: /app/data
+    volumes:
+      - lead-data:/app/data # keeps the last run's results between restarts
+    restart: unless-stopped
+
+volumes:
+  lead-data:

@@ -27,6 +27,7 @@ Web app for scraping and qualifying business leads from Google Maps via an Apify
 - Node.js + Express
 - Apify Client SDK
 - HTML/CSS/Vanilla JS frontend
+- Docker + docker-compose
 
 ## Setup
 
@@ -57,6 +58,31 @@ npm start
 ```text
 http://localhost:3000
 ```
+
+## Run with Docker
+
+The repo includes a `Dockerfile` and `docker-compose.yml`, so the app runs the same way on any machine with Docker.
+
+```bash
+cp .env.example .env    # add APIFY_TOKEN and APIFY_ACTOR_GOOGLE_MAPS
+docker compose up --build -d
+```
+
+Open http://localhost:3000. Useful commands:
+
+```bash
+docker compose logs -f   # follow server logs
+docker compose ps        # shows health status (checks /api/health)
+docker compose down      # stop (add -v to also delete saved results)
+```
+
+How the container is set up:
+
+- `node:22-alpine` with production dependencies only (`npm ci --omit=dev`), cached in their own layer
+- Runs as the unprivileged `node` user; the app folder is read-only
+- The last run's results are saved to a named volume (`DATA_DIR=/app/data`), so they survive restarts and rebuilds
+- Built-in health check on `/api/health`
+- Port bound to `127.0.0.1` only, and `init: true` so `docker compose down` stops it cleanly
 
 ## Actor Input Customization
 
