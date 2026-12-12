@@ -8,3 +8,6 @@ server-start*.log
 last-run-results.csv
 postman/results/
 *.bak-api-tests
+
+# Local tool settings
+.claude/
