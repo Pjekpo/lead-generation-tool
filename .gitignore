@@ -6,3 +6,6 @@ dev*.log
 server-start*.log
 .last-run-results.json
 last-run-results.csv
+
+# Local tool settings
+.claude/
